@@ -1,6 +1,6 @@
 # Lab submission materials
 
-## Task 1
+## Exercise 1 (3 points)
 
 ![ECR_Ready](images/solutions/task1_enr_ready.png)
 

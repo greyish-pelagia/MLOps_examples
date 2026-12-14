@@ -5,6 +5,7 @@ This lab introduces essential cloud computing concepts for MLOps, using Amazon W
 **What we are deploying:** [Text Embeddings Inference (TEI)](https://github.com/huggingface/text-embeddings-inference) by Hugging Face, running the [`BAAI/bge-small-en-v1.5`](https://huggingface.co/BAAI/bge-small-en-v1.5) model (~130 MB). TEI accepts text as input and returns dense vector representations (embeddings) you can use for semantic search, document clustering, or as input to a RAG pipeline.
 
 ### AWS services & tools
+
 1. Identity and Access Management (IAM)
 2. AWS CLI
 3. Elastic Container Registry (ECR)
@@ -24,7 +25,9 @@ This lab uses the AWS Console and manual setup, to get a good feel for how AWS o
 > **Cost warning:** NAT Gateway and ALB together accrue ~$1.50/day even when idle. Complete section 7 (Cleanup) before leaving.
 
 ## Prerequisites
+
 Before starting this lab, ensure you have:
+
 - **Docker** installed and running locally - verify with `docker --version`
 - **AWS CLI** installed - we will configure it in section 1.3
 - No prior AWS experience is required - we start from scratch
@@ -69,16 +72,19 @@ flowchart TD
 When starting with a cloud, it is crucial to set up your AWS account properly for security and cost control. By default, you use the root account, which is not recommended due to its unrestricted access and auditing difficulties. Thus, we will start with securing access, creating an administrative IAM user, and implementing billing alerts. Identity and Access Management (IAM) is the core AWS service for authorization and authentication of users and services.
 
 ### Why do we need this?
+
 1. **Least privilege principle** - you should always use the smallest set of permissions required for work.
 2. **Security** - minimize attack surface, particularly in the case of compromised credentials.
 3. **Auditing** - a root account is challenging to control, track, and audit. The root account has full access to all services, and its actions are hard to fully track and audit, clearly breaking the least privilege principle. In fact, AWS recommends removing all access keys for root accounts.
 
 ### 1.1 Enable Multi-Factor Authentication (MFA) for root account
+
 1. Sign in to your root account and navigate to the Identity and Access Management (IAM) service.
 2. At the top of the IAM dashboard, locate the security recommendations.
 3. Set up MFA by downloading (or using your already-installed) authenticator app on your mobile device and following the on-screen instructions on the AWS IAM page.
 
 ### 1.2 Create an administrative IAM user
+
 1. In the IAM Console, click **Create User** and choose `I want to create an IAM user`.
 2. Specify the user details.
 3. Create a new IAM group called **admin** and attach the policy `AdministratorAccess`.
@@ -92,6 +98,7 @@ When starting with a cloud, it is crucial to set up your AWS account properly fo
 **Note:** Do not lose or forget your root account credentials. Otherwise, you may need to contact AWS support.
 
 ### 1.3 Connect to AWS using the CLI
+
 1. Install the AWS CLI by following the [AWS CLI installation guide](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) and verify the installation with `aws --version`.
 2. Configure credentials. The procedure depends on which account type you use:
 
@@ -109,6 +116,7 @@ When starting with a cloud, it is crucial to set up your AWS account properly fo
    - Credentials expire when the session ends; refresh them at the start of each session.
 
 3. Your `~/.aws/credentials` file should look like this:
+
 ```ini
 [default]
 aws_access_key_id     = YOUR_ACCESS_KEY
@@ -118,23 +126,28 @@ region                = YOUR_REGION          # e.g. eu-west-1 or us-east-1
 ```
 
 4. Verify the CLI works:
+
 ```bash
 aws sts get-caller-identity
 ```
+
 You should see your account ID and user ARN printed back.
 
 **Additional references:**
+
 - [AWS CLI configuration basics](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-quickstart.html)
 - [Root user best practices](https://docs.aws.amazon.com/IAM/latest/UserGuide/root-user-best-practices.html)
 - [Root user tasks](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_root-user.html#root-user-tasks)
 
 ### 1.4 Set up billing alerts
+
 1. Navigate to the **Billing and Cost Management** dashboard from the AWS Management Console.
 2. Activate access to billing data by navigating to **Billing Dashboard > Preferences**, check the box for "Receive Billing Alerts" and save the changes.
 3. Set up a billing budget. Choose the "Cost budget" template, set a monthly limit (e.g. $5), and configure it to monitor actual costs.
 4. Add an email notification by entering your email address to receive alerts when costs approach or exceed the budget.
 
 **Additional references:**
+
 - [Creating a cost budget](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-create.html)
 - [What is cost management](https://docs.aws.amazon.com/cost-management/latest/userguide/what-is-costmanagement.html)
 
@@ -145,6 +158,7 @@ You should see your account ID and user ARN printed back.
 ECR is a fully managed private Docker registry - think of it as Docker Hub, but hosted inside your AWS account and tightly integrated with IAM. Every time ECS launches a new Fargate task, it pulls your container image from ECR.
 
 ### Why do we need this?
+
 1. **Privacy** - images are not publicly accessible. Only identities with the right IAM permissions can pull them.
 2. **Reliability** - images stay inside your AWS region. No dependency on external registries going down or changing without notice.
 3. **Security** - integrated with IAM for access control, supports KMS encryption, and includes built-in vulnerability scanning.
@@ -168,33 +182,39 @@ Instead of building a Docker image ourselves, we will **mirror** the TEI image f
 1. Navigate to **ECR > Repositories** in the AWS Console.
 2. Click **Create repository**.
 3. Name it `text-embeddings-inference`.
-> **Note:** creating one repository per application is good practice - it keeps versions isolated and makes access control straightforward.
+   > **Note:** creating one repository per application is good practice - it keeps versions isolated and makes access control straightforward.
 4. Enable **AES-256 encryption** (the default - no extra cost).
 5. Leave other settings as default and create the repository.
 
 ### 2.2 Verify Docker is running
 
 Before authenticating to ECR, make sure the Docker daemon is up:
+
 ```bash
 docker info
 ```
 
 If you see `Cannot connect to the Docker daemon` on Linux, start it:
+
 ```bash
 sudo systemctl start docker
 ```
 
 > **Note:** if you see `permission denied while trying to connect to the Docker daemon socket`, your user does not have permission to talk to the Docker daemon. By default, Docker only allows `root`. The fix is to add your user to the `docker` group - a system group that grants access to the Docker socket. Run this once, then all Docker commands work without `sudo`:
+>
 > ```bash
 > sudo usermod -aG docker $USER
 > newgrp docker
 > ```
+>
 > `newgrp docker` applies the change immediately without logging out.
 
 Verify:
+
 ```bash
 docker run --rm hello-world
 ```
+
 You should see a short success message.
 
 ### 2.3 Authenticate Docker to ECR
@@ -204,35 +224,42 @@ Before you can push or pull, your local Docker daemon needs to authenticate. Run
 ![ViewPushCommand](./images/view_push_command.png)
 
 ```bash
-aws ecr get-login-password --region <region> | \
+aws ecr get-login-password --region $AWS_REGION | \
   docker login --username AWS --password-stdin \
-  <aws_account_id>.dkr.ecr.<region>.amazonaws.com
+  $AWS_ID.dkr.ecr.$AWS_REGION.amazonaws.com
 ```
 
+583215036409.dkr.ecr.us-east-1.amazonaws.com
+$AWS_ID=583215036409
+$AWS_REGION="us-east-1"
 
 ### 2.3 Pull the TEI image and push it to ECR
 
 1. Pull the image from GHCR:
+
 ```bash
 docker pull ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.3
 ```
 
 2. Verify the image is available locally and copy the exact image ID or name for the next step:
+
 ```bash
 docker images
 ```
 
 3. Tag it with your ECR repository URI:
+
 ```bash
 docker tag \
   ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.3 \
-  <aws_account_id>.dkr.ecr.<region>.amazonaws.com/text-embeddings-inference:latest
+  $AWS_ID.dkr.ecr.$AWS_REGION.amazonaws.com/text-embeddings-inference:latest
 ```
 
 4. Push it to ECR:
+
 ```bash
 docker push \
-  <aws_account_id>.dkr.ecr.<region>.amazonaws.com/text-embeddings-inference:latest
+  $AWS_ID.dkr.ecr.$AWS_REGION.amazonaws.com/text-embeddings-inference:latest
 ```
 
 5. In the ECR Console, open the repository and confirm the image appears with the `latest` tag and a recent push timestamp.
@@ -240,16 +267,18 @@ docker push \
 ### 2.4 Test the image locally (optional but recommended)
 
 Before deploying to Fargate, verify the container works on your machine:
+
 ```bash
 docker run --rm -p 80:80 \
   -v $HOME/.cache/huggingface:/data \
-  <aws_account_id>.dkr.ecr.<region>.amazonaws.com/text-embeddings-inference:cpu-1.9.3 \
+  $AWS_ID.dkr.ecr.$AWS_REGION.amazonaws.com/text-embeddings-inference:cpu-1.9.3 \
   --model-id BAAI/bge-small-en-v1.5
 ```
 
 > **Note:** the `-v` flag mounts a local cache directory so the model is not re-downloaded on every run.
 
 Wait for the log line `Ready to serve requests`, then test it:
+
 ```bash
 curl http://localhost/embed \
   -X POST \
@@ -260,6 +289,7 @@ curl http://localhost/embed \
 You should receive a JSON array of 384 floating-point numbers - the embedding vector for your input text.
 
 **Additional references:**
+
 - [Text Embeddings Inference - GitHub](https://github.com/huggingface/text-embeddings-inference)
 - [BAAI/bge-small-en-v1.5 model card](https://huggingface.co/BAAI/bge-small-en-v1.5)
 - [MTEB Leaderboard](https://huggingface.co/spaces/mteb/leaderboard)
@@ -272,6 +302,7 @@ You should receive a JSON array of 384 floating-point numbers - the embedding ve
 A VPC is a logically isolated section of the AWS network that you fully control. Think of it as your own private data center network inside AWS - you define the IP address ranges, subnets, routing rules, and firewall policies. Without a custom VPC, all resources would share a flat default network with no isolation between services.
 
 ### Why do we need this?
+
 1. **Isolation** - resources are isolated by default, ensuring only authorized traffic reaches them.
 2. **Control** - customize IP ranges, subnets, route tables, and gateways.
 3. **Scalability** - plan for future growth with proper IP planning and range management.
@@ -282,6 +313,7 @@ A VPC is a logically isolated section of the AWS network that you fully control.
 Fargate tasks in **private subnets** are not directly reachable from the internet - there is no route from the outside into them. Traffic can only arrive via the ALB, which sits in a public subnet. The NAT Gateway lets containers reach outbound destinations (e.g. Hugging Face Hub to download model weights on startup) without being exposed inbound. This is the standard production pattern: **public subnet for ingress (ALB), private subnet for compute (Fargate)**.
 
 ### 3.1 Create a VPC
+
 1. Go to the **VPC Console** in the AWS Management Console. A default VPC already exists, but we will create our own.
 2. Click **Create VPC** and select **VPC only** - we will create subnets and other components manually in the next steps.
 3. Configure the following:
@@ -290,6 +322,7 @@ Fargate tasks in **private subnets** are not directly reachable from the interne
    - Leave everything else as default.
 
 **Additional references:**
+
 - [What is Amazon VPC?](https://docs.aws.amazon.com/vpc/latest/userguide/what-is-amazon-vpc.html)
 - [CIDR notation explained](https://aws.amazon.com/what-is/cidr/)
 
@@ -300,6 +333,7 @@ Subnets divide your VPC into smaller segments with specific roles - public-facin
 **Why two of each?** The Application Load Balancer requires at least two subnets in different AZs to operate. Spreading Fargate tasks across two AZs means one AZ failure does not bring down the service.
 
 #### 3.2.1 Create public subnets
+
 1. In the **VPC Console**, navigate to **Subnets** and click **Create subnet**.
 2. Select **VPC:** `embeddings-vpc`.
 3. Click **Add new subnet** to add both public subnets in one go and configure each:
@@ -308,12 +342,14 @@ Subnets divide your VPC into smaller segments with specific roles - public-facin
    - **IPv4 CIDR Block:** `10.0.1.0/24` for `public-subnet-1` and `10.0.2.0/24` for `public-subnet-2`
 
 #### 3.2.2 Create private subnets
+
 1. Repeat the process - click **Create subnet**, select **VPC:** `embeddings-vpc`, and configure:
    - **Subnet name:** `private-subnet-1` / `private-subnet-2`
    - **Availability Zone:** same two AZs as the public subnets
    - **IPv4 CIDR Block:** `10.0.3.0/24` for `private-subnet-1` and `10.0.4.0/24` for `private-subnet-2`
 
 **Additional references:**
+
 - [Subnets for your VPC](https://docs.aws.amazon.com/vpc/latest/userguide/configure-subnets.html)
 - [AWS Availability Zones](https://aws.amazon.com/about-aws/global-infrastructure/regions_az/)
 
@@ -326,6 +362,7 @@ An Internet Gateway (IGW) connects public subnets to the internet bidirectionall
 3. After creation, click **Actions > Attach to VPC** and attach it to `embeddings-vpc`.
 
 **Additional references:**
+
 - [Internet gateways](https://docs.aws.amazon.com/vpc/latest/userguide/VPC_Internet_Gateway.html)
 
 ### 3.4 Configure route tables
@@ -335,22 +372,25 @@ A route table is a set of rules that determines where network traffic from a sub
 > **Common pitfall:** creating routes without associating them to subnets. If Fargate tasks stay in `PENDING` for more than 5 minutes, this is the first thing to check - private subnets must be associated with the private route table that has the NAT Gateway route.
 
 #### 3.4.1 Create and configure a public route table
+
 1. In the **VPC Console**, go to **Route Tables** and click **Create route table**.
 2. Set **Name:** `public-route-table` and **VPC:** `embeddings-vpc`.
 3. After creation, go to the **Subnet associations** tab and associate it with `public-subnet-1` and `public-subnet-2`.
 
    ![RouteTableAssociation](./images/route_table_association.png)
 
-3. Add a route to allow internet access:
+4. Add a route to allow internet access:
    - **Destination:** `0.0.0.0/0`
    - **Target:** `embeddings-igw`
 
 #### 3.4.2 Create and configure a private route table
+
 1. Click **Create route table**, set **Name:** `private-route-table` and **VPC:** `embeddings-vpc`.
 2. Go to the **Subnet associations** tab and associate it with `private-subnet-1` and `private-subnet-2`.
 3. Leave routes empty for now - we will add the NAT Gateway route in the next section.
 
 **Additional references:**
+
 - [Configure route tables](https://docs.aws.amazon.com/vpc/latest/userguide/VPC_Route_Tables.html)
 
 ### 3.5 Set up a NAT Gateway
@@ -375,6 +415,7 @@ A NAT Gateway allows instances in private subnets to access the internet without
    - **Target:** NAT Gateway - select `embeddings-nat`
 
 **Additional references:**
+
 - [NAT gateways](https://docs.aws.amazon.com/vpc/latest/userguide/vpc-nat-gateway.html)
 
 ### 3.6 Create Security Groups
@@ -384,16 +425,19 @@ Security groups are stateful firewalls that operate at the resource level. **Sta
 We need two Security Groups. Navigate to **VPC Console > Security Groups > Create security group** and for each one select **VPC:** `embeddings-vpc`.
 
 **`embeddings-alb-sg`** (for the load balancer)
+
 - **Inbound:** Allow TCP traffic on port `80` from anywhere (`0.0.0.0/0`)
 - **Outbound:** Default - allow all outbound traffic
 
 **`embeddings-tasks-sg`** (for Fargate tasks)
+
 - **Inbound:** Allow TCP traffic on port `80` from `embeddings-alb-sg` only - not from the internet
 - **Outbound:** Default - allow all outbound traffic
 
 Restricting inbound to the ALB security group means your containers are only reachable through the load balancer, never directly.
 
 **Additional references:**
+
 - [Security groups for your VPC](https://docs.aws.amazon.com/vpc/latest/userguide/vpc-security-groups.html)
 
 ### 3.7 Set up an Application Load Balancer (ALB)
@@ -406,16 +450,17 @@ The Target Group is the list of backends the ALB routes to. ECS will automatical
 
 1. In the **EC2 Console**, navigate to **Load Balancing > Target Groups** in the left sidebar and click **Create target group**.
 
-> **Note:** You may see a "VPC Lattice Target Groups" page instead - that is a different service. Make sure you are under **EC2 > Load Balancing > Target Groups**, not VPC Lattice.
-2. Configure the following:
-   - **Target type:** `IP addresses` - required for Fargate, which assigns tasks IP addresses rather than instance IDs
-   - **Name:** `embeddings-target-group`
-   - **Protocol / Port:** `HTTP` / `80`
-   - **VPC:** `embeddings-vpc`
-   - **Health check path:** `/health` - TEI exposes this endpoint natively and returns HTTP 200 when the model is loaded and ready to serve
-   - **Target registration:** leave empty - ECS registers tasks automatically
+> **Note:** You may see a "VPC Lattice Target Groups" page instead - that is a different service. Make sure you are under **EC2 > Load Balancing > Target Groups**, not VPC Lattice. 2. Configure the following:
+
+- **Target type:** `IP addresses` - required for Fargate, which assigns tasks IP addresses rather than instance IDs
+- **Name:** `embeddings-target-group`
+- **Protocol / Port:** `HTTP` / `80`
+- **VPC:** `embeddings-vpc`
+- **Health check path:** `/health` - TEI exposes this endpoint natively and returns HTTP 200 when the model is loaded and ready to serve
+- **Target registration:** leave empty - ECS registers tasks automatically
 
 #### 3.7.2 Create the ALB
+
 1. In the **EC2 Console**, navigate to **Load Balancers** and click **Create load balancer > Application Load Balancer**.
 2. Configure the following:
    - **Name:** `embeddings-alb`
@@ -431,6 +476,7 @@ The Target Group is the list of backends the ALB routes to. ECS will automatical
    - **Default action:** select `Forward to target groups`, then choose `embeddings-target-group`
 
 **Additional references:**
+
 - [Application Load Balancers](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/introduction.html)
 - [Target groups for ALB](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-target-groups.html)
 
@@ -440,7 +486,7 @@ The Target Group is the list of backends the ALB routes to. ECS will automatical
 
 **AWS Fargate** is a serverless compute engine that runs containers without requiring you to manage underlying EC2 instances. It automatically scales up and down based on demand - well suited for MLOps, where we scale horizontally since model inference saturates a single CPU core.
 
-**AWS ECS** (Elastic Container Service) is a fully managed container orchestration service. You define *what* to run and *how many*, and ECS handles scheduling, placement, and lifecycle management.
+**AWS ECS** (Elastic Container Service) is a fully managed container orchestration service. You define _what_ to run and _how many_, and ECS handles scheduling, placement, and lifecycle management.
 
 **Together:** ECS decides what to run and when, while Fargate supplies the compute resources. You pay only for the vCPU and memory your tasks use, billed per second.
 
@@ -451,6 +497,7 @@ The Target Group is the list of backends the ALB routes to. ECS will automatical
 - **Service** - a controller that keeps a desired number of Tasks running at all times. If a task crashes, the Service replaces it. It also integrates with the load balancer, registering tasks as targets when they start.
 
 ### Why use AWS Fargate?
+
 1. **Serverless** - no need to provision or manage EC2 instances or clusters.
 2. **Simplified management** - AWS handles patching, scaling, and infrastructure maintenance.
 3. **Cost efficiency** - you pay per second of actual task runtime, not for idle server capacity.
@@ -477,7 +524,7 @@ A cluster is a logical grouping of tasks and services. With Fargate, it is mainl
      - **Personal AWS account:** create `ecsTaskExecutionRole` with the managed policy `AmazonECSTaskExecutionRolePolicy` attached - this grants ECS permission to pull images from ECR and write logs to CloudWatch
 4. Under **Container definitions**, click **Add container** and configure:
    - **Container name:** `tei`
-   - **Image URI:** your ECR image - `<account_id>.dkr.ecr.<region>.amazonaws.com/text-embeddings-inference:latest`
+   - **Image URI:** your ECR image - `<account_id>.dkr.ecr.$AWS_REGION.amazonaws.com/text-embeddings-inference:latest`
    - **Port mappings:** container port `80`, protocol `TCP`
    - **Command:** expand the **Docker configuration** section and find the **Command** field. Enter `--model-id,BAAI/bge-small-en-v1.5` (comma-separated, no spaces - ECS splits on commas and passes each part as a separate argument)
    - **Environment variables:**
@@ -529,15 +576,18 @@ After creating the service, startup takes a few minutes. Do not proceed until bo
 
 1. Navigate to **EC2 > Load Balancers**, find `embeddings-alb`, and copy the **DNS name**.
 2. Verify the service is up:
+
 ```bash
 curl http://<alb-dns-name>/embed \
   -X POST \
   -H "Content-Type: application/json" \
   -d '{"inputs": "Hello world"}'
 ```
+
 Expected response: a JSON array of 384 floats - the embedding vector for the input text.
 
 **Additional references:**
+
 - [Amazon ECS documentation](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/Welcome.html)
 - [AWS Fargate](https://aws.amazon.com/fargate/)
 - [ECS task definitions](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_definitions.html)
@@ -549,30 +599,35 @@ Expected response: a JSON array of 384 floats - the embedding vector for the inp
 The service is now live. From the outside, it is just a REST API - let us verify it works end-to-end and explore what it actually produces.
 
 ### 5.1 Generate an embedding
+
 ```bash
 curl http://<alb-dns-name>/embed \
   -X POST \
   -H "Content-Type: application/json" \
   -d '{"inputs": "deploying machine learning models on AWS"}'
 ```
+
 Expected: a JSON array of 384 floats - the embedding vector for the input text. Each number represents a dimension in the model's learned semantic space.
 
 ### 5.2 Batch embedding
 
 TEI supports batching multiple texts in a single request, which is more efficient than calling the API in a loop:
+
 ```bash
 curl http://<alb-dns-name>/embed \
   -X POST \
   -H "Content-Type: application/json" \
   -d '{"inputs": ["first sentence", "second sentence", "third sentence"]}'
 ```
+
 Expected: a 2D array - one embedding vector of length 384 per input text.
 
 ### 5.3 Write a Python test script
 
 Write a script that tests the service and demonstrates what embeddings are useful for:
+
 1. Send at least two texts to `/embed` and assert each response contains a vector of length 384.
-3. Compute cosine similarity between semantically similar and semantically different sentence pairs, and confirm that similar sentences score higher.
+2. Compute cosine similarity between semantically similar and semantically different sentence pairs, and confirm that similar sentences score higher.
 
 ```python
 import requests
@@ -602,12 +657,15 @@ Similar sentences should score above `0.8`. The dissimilar pair should score bel
 ### 5.4 Explore the API documentation
 
 TEI exposes an OpenAPI spec at:
+
 ```
 http://<alb-dns-name>/docs
 ```
+
 This shows all available endpoints, including `/embed`, `/tokenize`, and `/metrics`.
 
 **Additional references:**
+
 - [TEI API reference](https://huggingface.github.io/text-embeddings-inference/)
 - [BAAI/bge-small-en-v1.5 model card](https://huggingface.co/BAAI/bge-small-en-v1.5)
 - [Sentence embeddings and semantic search](https://www.sbert.net/examples/applications/semantic-search/README.html)
@@ -641,6 +699,7 @@ A CloudWatch alarm watches a metric and sends a notification when it crosses a t
 3. Set the threshold to 80% and add an email notification via SNS.
 
 **Additional references:**
+
 - [CloudWatch Logs](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/WhatIsCloudWatchLogs.html)
 - [ECS CloudWatch metrics](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/cloudwatch-metrics.html)
 - [CloudWatch alarms](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/AlarmThatSendsEmail.html)
@@ -652,7 +711,8 @@ A CloudWatch alarm watches a metric and sends a notification when it crosses a t
 As homework, you are expected to complete this entire lab. Submit the following:
 
 **Screenshots or a short screen recording showing:**
-1. IAM admin user with `AdministratorAccess` policy *(personal accounts only)*
+
+1. IAM admin user with `AdministratorAccess` policy _(personal accounts only)_
 2. ECR repository with the pushed `latest` image and a recent push timestamp
 3. VPC Console showing `embeddings-vpc` with 4 subnets, IGW, and NAT Gateway
 4. Route tables with correct associations and routes
@@ -679,9 +739,10 @@ Delete resources in the order below - AWS blocks deletion of resources that othe
 7. VPC > Your VPCs > `embeddings-vpc` > Delete (removes IGW, subnets, route tables, security groups automatically)
 8. ECR > Repositories > `text-embeddings-inference` > Delete all images, then delete the repository
 
-
 **Code:**
+
 - Your Python test script from section 5.3
 
 **Proof of cleanup:**
+
 - Screenshot of the empty ECS cluster, or the Billing Dashboard showing $0 for ECS, EC2, and VPC.

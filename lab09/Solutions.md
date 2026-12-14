@@ -1,6 +1,6 @@
 # Lab submission materials
 
-## 2. ECR repository with the pushed `latest` image and a recent push timestamp
+## Task 1
 
 ![ECR_Ready](images/solutions/task1_enr_ready.png)
 
